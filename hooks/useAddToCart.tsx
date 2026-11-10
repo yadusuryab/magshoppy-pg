@@ -189,6 +189,7 @@ export const useAddToCart = ({ pair = "two" }: UseAddToCartOptions = {}) => {
           )}
         </div>
 
+
         <div className="fixed inset-x-0 bottom-0 border-t border-neutral-200 bg-white p-4">
           <div className="mx-auto max-w-md">
             <p className="mb-3 truncate text-sm">
@@ -302,6 +303,7 @@ export const useAddToCart = ({ pair = "two" }: UseAddToCartOptions = {}) => {
                 : "Confirm size") + " ↗"}
           </button>
         </div>
+       
       </div>
     );
   };

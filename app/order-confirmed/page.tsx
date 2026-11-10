@@ -205,10 +205,10 @@ function OrderConfirmedContent() {
             <p className="text-muted-foreground">Contact: {order.contact1}</p>
           </div>
 
-          <div className="text-sm">
+          {/* <div className="text-sm">
             <p className="font-medium">Expected Delivery</p>
             <p className="text-muted-foreground">{order.expectedDeliveryLabel}</p>
-          </div>
+          </div> */}
 
           <div className="text-xs text-muted-foreground pt-2">
             Payment ID: {order.razorpayPaymentId}
