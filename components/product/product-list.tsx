@@ -14,10 +14,14 @@ const FIRST = 12;
 const NEXT = 8;
 const grid = "grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4";
 
+// TESTING: set to false (or remove the badge) before going live
+const SHOW_DISABLED_COUNT = process.env.NODE_ENV !== "production";
+
 function ProductList({ price, pair = "two" }: ProductListProps) {
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [more, setMore] = useState(true);
+  const [disabledCount, setDisabledCount] = useState<number | null>(null);
   const state = useRef({ offset: 0, busy: false, gen: 0 });
   const sentinel = useRef<HTMLDivElement>(null);
 
@@ -33,10 +37,13 @@ function ProductList({ price, pair = "two" }: ProductListProps) {
     const limit = s.offset ? NEXT : FIRST;
     try {
       const { getAllShoes } = await import("@/lib/vehicleQueries");
-      const d: any = await getAllShoes(price, limit, s.offset);
+      // includeDisabled = false -> disabled products are never shown
+      const d: any = await getAllShoes(price, limit, s.offset, false);
       if (gen !== s.gen) return; // price changed mid-request
-      setItems((p) => [...p, ...(d || [])]);
-      s.offset += d?.length || 0;
+      // Extra safety: filter on the client too
+      const visible = (d || []).filter((p: any) => p.isDisabled !== true);
+      setItems((p) => [...p, ...visible]);
+      s.offset += d?.length || 0; // offset follows what the server returned
       setMore(d?.length === limit);
     } catch {
       if (gen !== s.gen) return;
@@ -61,6 +68,20 @@ function ProductList({ price, pair = "two" }: ProductListProps) {
     load();
   }, [load]);
 
+  // TESTING: fetch how many products are disabled
+  useEffect(() => {
+    if (!SHOW_DISABLED_COUNT) return;
+    let cancelled = false;
+    (async () => {
+      const { getDisabledCount } = await import("@/lib/vehicleQueries");
+      const n = await getDisabledCount(price);
+      if (!cancelled) setDisabledCount(n);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [price]);
+
   // Load the next page only when the user nears the end of the list
   useEffect(() => {
     const el = sentinel.current;
@@ -80,6 +101,13 @@ function ProductList({ price, pair = "two" }: ProductListProps) {
       <h2 className="mb-6 text-4xl font-extrabold tracking-tighter text-neutral-950 md:text-5xl">
         {isOne ? "Select your pair" : "Select 1st pair"}
       </h2>
+
+      {/* TESTING ONLY 
+      {SHOW_DISABLED_COUNT && (
+        <div className="mb-4 inline-block rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900">
+          Disabled products (hidden): {disabledCount ?? "..."} | Showing: {items.length}
+        </div>
+      )}*/}
 
       {!items.length && !loading ? (
         <div className="py-16 text-center">
