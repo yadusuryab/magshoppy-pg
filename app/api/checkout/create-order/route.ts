@@ -3,6 +3,7 @@ import Razorpay from "razorpay";
 import { serverClient } from "@/lib/sanity-server";
 import { priceCart, generateOrderId } from "@/lib/checkout-pricing";
 import { validateCustomer } from "@/lib/checkout-validation";
+import { getOutsideKeralaCharge } from "@/lib/checkout-utils";
 
 export const runtime = "nodejs";
 
@@ -60,6 +61,17 @@ export async function POST(req: NextRequest) {
       offerType,
     } as Parameters<typeof priceCart>[2] & { offerType: typeof offerType });
 
+    // +₹100 prepaid shipping for addresses outside Kerala (never for COD)
+    const outsideKeralaCharge = getOutsideKeralaCharge(
+      customerDetails.state,
+      shippingMethod,
+    );
+    const shippingCharge = priced.shippingCharge + outsideKeralaCharge;
+    const totalAmount = priced.totalAmount + outsideKeralaCharge;
+    // Prepaid: customer pays the full total. COD: advance stays unchanged.
+    const paymentAmount = priced.paymentAmount + outsideKeralaCharge;
+    const remainingAmount = priced.remainingAmount;
+
     // ---- 3. Create Sanity order (payment pending) ----
     const orderId = generateOrderId();
     const sanityDoc = {
@@ -89,8 +101,8 @@ export async function POST(req: NextRequest) {
       shoeCleanerAddon: !!addShoeCleaner,
       freeSocksOffer: !!freeSocksOffer,
       subtotal: priced.subtotal,
-      shippingCharge: priced.shippingCharge,
-      totalAmount: priced.totalAmount,
+      shippingCharge,
+      totalAmount,
       expectedDeliveryLabel: body.expectedDeliveryLabel || "",
       paymentStatus: "pending",
       fulfillmentStatus: "pending",
@@ -100,7 +112,7 @@ export async function POST(req: NextRequest) {
 
     // ---- 4. Create Razorpay order ----
     const rzpOrder = await razorpay.orders.create({
-      amount: priced.paymentAmount * 100,
+      amount: paymentAmount * 100,
       currency: "INR",
       receipt: orderId,
       notes: {
@@ -108,7 +120,8 @@ export async function POST(req: NextRequest) {
         sanityOrderId_human: orderId,
         offerType,
         isCod: String(priced.isCod),
-        remainingAmount: String(priced.remainingAmount),
+        remainingAmount: String(remainingAmount),
+        outsideKeralaCharge: String(outsideKeralaCharge),
       },
     });
 
@@ -127,9 +140,9 @@ export async function POST(req: NextRequest) {
         currency: rzpOrder.currency,
       },
       // returned for display only — never trust these on later requests
-      paymentAmount: priced.paymentAmount,
-      totalAmount: priced.totalAmount,
-      remainingAmount: priced.remainingAmount,
+      paymentAmount,
+      totalAmount,
+      remainingAmount,
     });
   } catch (e: any) {
     console.error("[checkout/create-order]", e);

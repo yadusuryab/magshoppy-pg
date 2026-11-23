@@ -1,3 +1,19 @@
+export const OUTSIDE_KERALA_PREPAID_CHARGE = 100;
+
+export const isOutsideKerala = (state?: string): boolean => {
+  const s = (state || "").trim().toLowerCase();
+  return s !== "" && s !== "kerala";
+};
+
+// Prepaid only; COD is never charged this.
+export const getOutsideKeralaCharge = (
+  state: string | undefined,
+  shippingMethod: "online" | "cod",
+): number =>
+  shippingMethod === "online" && isOutsideKerala(state)
+    ? OUTSIDE_KERALA_PREPAID_CHARGE
+    : 0;
+
 export const getProductImageUrl = (product: any): string => {
   if (!product) return "/placeholder-image.jpg";
   let url =

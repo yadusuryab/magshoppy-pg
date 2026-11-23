@@ -35,6 +35,7 @@ export function OrderSummary({
   activeDeliveryEnd,
   totalAmount,
   isOnePair = false,
+  outsideKeralaCharge = 0,
 }: {
   pair1Extra: number;
   pair2Extra: number;
@@ -46,6 +47,8 @@ export function OrderSummary({
   totalAmount: number;
   /** Pass true for the 1 pair offer so the base price/label match the offer. */
   isOnePair?: boolean;
+  /** Prepaid-only surcharge for addresses outside Kerala. */
+  outsideKeralaCharge?: number;
 }) {
   const online = shippingMethod === "online";
   const [min, max] = online
@@ -63,7 +66,18 @@ export function OrderSummary({
       {shoeCleanerAddon && addShoeCleaner && (
         <Row label="Shoe cleaner">+₹{SHOE_CLEANER_PRICE}</Row>
       )}
-      <Row label="Shipping">{online ? "Free" : `₹${COD_CHARGE}`}</Row>
+      <Row label="Shipping">
+        {online
+          ? outsideKeralaCharge > 0
+            ? `₹${outsideKeralaCharge}`
+            : "Free"
+          : `₹${COD_CHARGE}`}
+      </Row>
+      {online && outsideKeralaCharge > 0 && (
+        <p className="pl-3 text-xs text-neutral-500">
+          Outside Kerala prepaid shipping
+        </p>
+      )}
 
       <div className="border-y border-neutral-200 py-3">
         <p className="font-bold tracking-tight">Arrives by {formatDeliveryDate(activeDeliveryEnd)}</p>

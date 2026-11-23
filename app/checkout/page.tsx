@@ -18,7 +18,10 @@ import {
 } from "@/lib/checkout-constants";
 import { StepProgress } from "@/components/checkout/step-progress";
 import { CartItem, CheckoutStep, CustomerDetails } from "@/lib/types/checkout";
-import { getExpectedDelivery } from "@/lib/checkout-utils";
+import {
+  getExpectedDelivery,
+  getOutsideKeralaCharge,
+} from "@/lib/checkout-utils";
 import { EmptyCart } from "@/components/checkout/empty-cart";
 import { PaymentStep as PaymentStepBase } from "@/components/checkout/payment-step";
 
@@ -175,13 +178,18 @@ export default function CheckoutPage() {
     ? 0
     : Math.max(0, (freeProduct?.price || BASE_PRICE) - BASE_PRICE);
   const subtotal = offerBasePrice + pair1Extra + pair2Extra;
-  const shippingCharge = shippingMethod === "online" ? 0 : COD_CHARGE;
+
+  const isCod = shippingMethod === "cod";
+  // +₹100 prepaid shipping for addresses outside Kerala (never for COD)
+  const outsideKeralaCharge = getOutsideKeralaCharge(
+    customerDetails.state,
+    shippingMethod,
+  );
+  const shippingCharge = isCod ? COD_CHARGE : outsideKeralaCharge;
   const cleanerCharge =
     shoeCleanerAddon && addShoeCleaner ? SHOE_CLEANER_PRICE : 0;
   const totalAmount = subtotal + shippingCharge + cleanerCharge;
 
-  const isCod = shippingMethod === "cod";
-  const paymentAmount = isCod ? COD_ADVANCE_AMOUNT : totalAmount;
   const remainingAmount = isCod ? totalAmount - COD_ADVANCE_AMOUNT : 0;
 
   const onlineDelivery = getExpectedDelivery(
@@ -261,6 +269,11 @@ export default function CheckoutPage() {
     }
 
     const title = isOnePair ? "1 PAIR OFFER" : "2 PAIR COMBO";
+    const shippingLine = isCod
+      ? `₹${COD_CHARGE} (COD)`
+      : outsideKeralaCharge > 0
+        ? `₹${outsideKeralaCharge} (Prepaid, outside Kerala)`
+        : "Free (Prepaid)";
 
     return `*ORDER CONFIRMATION – ${title}*
 ⚠️ ${reason}. Please confirm this order manually.
@@ -282,7 +295,7 @@ ${pairLines.join("\n\n")}
 
 *PAYMENT SUMMARY*
 - Product Price: ₹${subtotal}
-${cleanerCharge > 0 ? `- Add-on: Shoe Cleaner (+₹${SHOE_CLEANER_PRICE})\n` : ""}- Shipping: ${isCod ? `₹${COD_CHARGE} (COD)` : "Free (Prepaid)"}
+${cleanerCharge > 0 ? `- Add-on: Shoe Cleaner (+₹${SHOE_CLEANER_PRICE})\n` : ""}- Shipping: ${shippingLine}
 ${isCod ? `- Advance attempted: ₹${COD_ADVANCE_AMOUNT}\n` : ""}
 *Total Amount Payable: ₹${totalAmount}✅*`.trim();
   };
@@ -490,6 +503,7 @@ ${isCod ? `- Advance attempted: ₹${COD_ADVANCE_AMOUNT}\n` : ""}
           activeDeliveryEnd={activeDelivery.end}
           totalAmount={totalAmount}
           isOnePair={isOnePair}
+          outsideKeralaCharge={outsideKeralaCharge}
         />
 
         {isCod && (
