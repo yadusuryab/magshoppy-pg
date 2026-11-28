@@ -12,6 +12,7 @@ import {
   SprayCan,
   Star,
   Zap,
+  Check,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -19,6 +20,7 @@ import { CustomerDetailsForm } from "@/components/checkout/checkout-form";
 import { site, checkoutMode } from "@/lib/site-config";
 import { getOutsideKeralaCharge } from "@/lib/checkout-utils";
 import { client } from "@/sanity/lib/client";
+
 
 interface CartItem {
   _id: string;
@@ -31,9 +33,19 @@ interface CartItem {
   freeProduct?: CartItem;
 }
 
+interface CustomAddon {
+  _key: string;
+  title: string;
+  description?: string;
+  price: number;
+  isActive?: boolean;
+  imageUrl?: string | null;
+}
+
 interface SiteSettings {
   freeSocksOffer: boolean;
   shoeCleanerAddon: boolean;
+  customAddons: CustomAddon[];
 }
 
 type CheckoutStep = "payment" | "details";
@@ -46,7 +58,11 @@ const COD_CHARGE = 300;
 const SHOE_CLEANER_PRICE = 80;
 const DELIVERY_LABEL = "5–7 days";
 
-const SETTINGS_QUERY = `*[_type == "settings"][0]{ freeSocksOffer, shoeCleanerAddon }`;
+const SETTINGS_QUERY = `*[_type == "settings"][0]{
+  freeSocksOffer,
+  shoeCleanerAddon,
+  customAddons[]{ _key, title, description, price, isActive, "imageUrl": image.asset->url }
+}`;
 
 const REQUIRED_FIELDS = [
   "name",
@@ -80,7 +96,9 @@ export default function CheckoutPage() {
   const [settings, setSettings] = useState<SiteSettings>({
     freeSocksOffer: false,
     shoeCleanerAddon: false,
+    customAddons: [],
   });
+  const [selectedAddonKeys, setSelectedAddonKeys] = useState<string[]>([]);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [customerDetails, setCustomerDetails] = useState({
     name: "",
@@ -120,11 +138,14 @@ export default function CheckoutPage() {
         setSettings({
           freeSocksOffer: !!data?.freeSocksOffer,
           shoeCleanerAddon: !!data?.shoeCleanerAddon,
+          customAddons: (data?.customAddons ?? []).filter(
+            (a) => a && a._key && a.isActive !== false,
+          ),
         });
       })
       .catch(() => {
         if (!active) return;
-        setSettings({ freeSocksOffer: false, shoeCleanerAddon: false });
+        setSettings({ freeSocksOffer: false, shoeCleanerAddon: false, customAddons: [] });
       })
       .finally(() => {
         if (active) setSettingsLoaded(true);
@@ -151,9 +172,25 @@ export default function CheckoutPage() {
     }
   }, [settingsLoaded, settings.shoeCleanerAddon, addShoeCleaner]);
 
+  // Drop selected add-ons that were disabled/removed in Sanity
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    setSelectedAddonKeys((prev) => {
+      const live = prev.filter((k) =>
+        settings.customAddons.some((a) => a._key === k),
+      );
+      return live.length === prev.length ? prev : live;
+    });
+  }, [settingsLoaded, settings.customAddons]);
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [currentStep]);
+
+  const toggleAddon = (key: string) =>
+    setSelectedAddonKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
+    );
 
   // ---- Pricing (display only; the server re-prices everything) ----
   const mainProduct = cartItems[0];
@@ -164,10 +201,18 @@ export default function CheckoutPage() {
   const shippingCharge = shippingMethod === "online" ? 0 : COD_CHARGE;
   const cleanerCharge =
     settings.shoeCleanerAddon && addShoeCleaner ? SHOE_CLEANER_PRICE : 0;
+  const selectedAddons = settings.customAddons.filter((a) =>
+    selectedAddonKeys.includes(a._key),
+  );
+  const customAddonsTotal = selectedAddons.reduce(
+    (sum, a) => sum + (Number(a.price) || 0),
+    0,
+  );
   const outsideKeralaCharge = customerDetails.state
     ? getOutsideKeralaCharge(customerDetails.state, shippingMethod)
     : 0;
-  const totalAmount = subtotal + shippingCharge + cleanerCharge + outsideKeralaCharge;
+  const totalAmount =
+    subtotal + shippingCharge + cleanerCharge + customAddonsTotal + outsideKeralaCharge;
 
   // ---- Validation ----
   const phoneValid = /^[6-9]\d{9}$/.test(customerDetails.contact1.trim());
@@ -245,6 +290,7 @@ export default function CheckoutPage() {
       shippingMethod,
       addShoeCleaner: settings.shoeCleanerAddon && addShoeCleaner,
       freeSocksOffer: settings.freeSocksOffer,
+      customAddonKeys: selectedAddons.map((a) => a._key),
       offerType: "two-pair",
       expectedDeliveryLabel: DELIVERY_LABEL,
     };
@@ -295,6 +341,10 @@ export default function CheckoutPage() {
         `*PAYMENT SUMMARY*`,
         `- Product Price: ₹${data.subtotal}`,
         cleanerCharge > 0 ? `- Add-on: Shoe Cleaner (+₹${SHOE_CLEANER_PRICE})` : null,
+        ...(data.customAddons ?? []).map(
+          (a: { title: string; price: number }) =>
+            `- Add-on: ${a.title} (+₹${a.price})`,
+        ),
         settings.freeSocksOffer ? `- Free Flame Socks included` : null,
         `- Shipping: ${shippingMethod === "online" ? "Prepaid" : "COD"} (₹${data.shippingCharge})`,
         ``,
@@ -648,6 +698,70 @@ export default function CheckoutPage() {
               </div>
             )}
 
+            {/* Custom add-ons (from Sanity settings) */}
+            {settings.customAddons.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">
+                  Add-ons
+                </p>
+                <div className="space-y-2.5">
+                  {settings.customAddons.map((addon) => {
+                    const on = selectedAddonKeys.includes(addon._key);
+                    return (
+                      <button
+                        key={addon._key}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={on}
+                        onClick={() => toggleAddon(addon._key)}
+                        className={`w-full text-left rounded-2xl border p-3 transition-all flex items-center gap-3
+                          ${
+                            on
+                              ? "border-blue-500 bg-blue-50 dark:bg-blue-950/30"
+                              : "border-border bg-card hover:border-muted-foreground/30"
+                          }`}
+                      >
+                        {addon.imageUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={addon.imageUrl}
+                            alt=""
+                            className="h-14 w-14 rounded-xl object-cover border border-border shrink-0"
+                          />
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-semibold truncate">
+                              {addon.title}
+                            </span>
+                            <span className="text-xs font-bold whitespace-nowrap">
+                              +₹{addon.price}
+                            </span>
+                          </div>
+                          {addon.description && (
+                            <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
+                              {addon.description}
+                            </p>
+                          )}
+                          <span
+                            className={`text-xs font-semibold ${on ? "text-blue-600" : "text-muted-foreground"}`}
+                          >
+                            {on ? "✓ Added to your order" : "Tap to add"}
+                          </span>
+                        </div>
+                        <div
+                          className={`h-5 w-5 rounded-md border-2 flex items-center justify-center shrink-0
+                            ${on ? "bg-blue-600 border-blue-600" : "border-muted-foreground"}`}
+                        >
+                          {on && <Check className="h-3.5 w-3.5 text-white" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Order summary */}
             <div className="rounded-2xl border border-border bg-card p-4 space-y-2">
               <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">
@@ -678,6 +792,12 @@ export default function CheckoutPage() {
                     <span>+₹{SHOE_CLEANER_PRICE}</span>
                   </div>
                 )}
+                {selectedAddons.map((a) => (
+                  <div key={a._key} className="flex justify-between">
+                    <span className="text-muted-foreground">{a.title}</span>
+                    <span>+₹{a.price}</span>
+                  </div>
+                ))}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Shipping</span>
                   {shippingMethod === "online" ? (
@@ -743,6 +863,9 @@ export default function CheckoutPage() {
                     ? "Online Payment · Free shipping"
                     : `Cash on Delivery · +₹${COD_CHARGE}`}
                   {cleanerCharge > 0 ? " · + Shoe Cleaner" : ""}
+                  {selectedAddons.length > 0
+                    ? ` · + ${selectedAddons.length} add-on${selectedAddons.length > 1 ? "s" : ""}`
+                    : ""}
                   {outsideKeralaCharge > 0
                     ? ` · +₹${outsideKeralaCharge} outside Kerala`
                     : ""}

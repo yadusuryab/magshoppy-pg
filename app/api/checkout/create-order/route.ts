@@ -4,6 +4,7 @@ import { serverClient } from "@/lib/sanity-server";
 import { priceCart, generateOrderId } from "@/lib/checkout-pricing";
 import { validateCustomer } from "@/lib/checkout-validation";
 import { getOutsideKeralaCharge } from "@/lib/checkout-utils";
+import { resolveCustomAddons } from "@/lib/checkout-addons"; // 👈 NEW
 
 export const runtime = "nodejs";
 
@@ -61,16 +62,31 @@ export async function POST(req: NextRequest) {
       offerType,
     } as Parameters<typeof priceCart>[2] & { offerType: typeof offerType });
 
+    // 👈 NEW: custom add-ons — prices always come from Sanity, never the client
+    const addons = await resolveCustomAddons(serverClient, body.customAddonKeys);
+    if (addons.missing) {
+      return NextResponse.json(
+        {
+          error:
+            "An add-on in your cart is no longer available. Please review your order.",
+        },
+        { status: 400 },
+      );
+    }
+
     // +₹100 prepaid shipping for addresses outside Kerala (never for COD)
     const outsideKeralaCharge = getOutsideKeralaCharge(
       customerDetails.state,
       shippingMethod,
     );
     const shippingCharge = priced.shippingCharge + outsideKeralaCharge;
-    const totalAmount = priced.totalAmount + outsideKeralaCharge;
+    const totalAmount = priced.totalAmount + outsideKeralaCharge + addons.total; // 👈 CHANGED
     // Prepaid: customer pays the full total. COD: advance stays unchanged.
-    const paymentAmount = priced.paymentAmount + outsideKeralaCharge;
-    const remainingAmount = priced.remainingAmount;
+    // 👈 CHANGED: prepaid pays add-ons now; COD collects them on delivery
+    const paymentAmount =
+      priced.paymentAmount + outsideKeralaCharge + (priced.isCod ? 0 : addons.total);
+    const remainingAmount =
+      priced.remainingAmount + (priced.isCod ? addons.total : 0); // 👈 CHANGED
 
     // ---- 3. Create Sanity order (payment pending) ----
     const orderId = generateOrderId();
@@ -100,6 +116,14 @@ export async function POST(req: NextRequest) {
       shippingMethod,
       shoeCleanerAddon: !!addShoeCleaner,
       freeSocksOffer: !!freeSocksOffer,
+      // 👈 NEW: saved so the admin panel can show them
+      customAddons: addons.items.map((a) => ({
+        _key: a._key,
+        _type: "orderAddon",
+        title: a.title,
+        price: a.price,
+      })),
+      customAddonsTotal: addons.total,
       subtotal: priced.subtotal,
       shippingCharge,
       totalAmount,
@@ -122,6 +146,7 @@ export async function POST(req: NextRequest) {
         isCod: String(priced.isCod),
         remainingAmount: String(remainingAmount),
         outsideKeralaCharge: String(outsideKeralaCharge),
+        customAddonsTotal: String(addons.total), // 👈 NEW
       },
     });
 
@@ -151,4 +176,4 @@ export async function POST(req: NextRequest) {
       { status: 500 },
     );
   }
-} 
+}

@@ -173,9 +173,38 @@ const settings = {
     { name: "title", title: "Settings Label", type: "string", initialValue: "Global Settings", readOnly: true },
     { name: "freeSocksOffer", title: "Free Socks Offer", type: "boolean", initialValue: false, description: "Enable/disable free socks offer site-wide" },
     { name: "shoeCleanerAddon", title: "Shoe Cleaner Addon", type: "boolean", initialValue: false, description: "Enable/disable shoe cleaner addon site-wide" },
+    {
+      name: "customAddons",
+      title: "Custom Add-ons",
+      type: "array",
+      description: "Create your own add-ons shown at checkout",
+      of: [
+        {
+          type: "object",
+          name: "customAddon",
+          title: "Add-on",
+          fields: [
+            { name: "title", title: "Title", type: "string", validation: (Rule: any) => Rule.required() },
+            { name: "image", title: "Image", type: "image", options: { hotspot: true } },
+            { name: "description", title: "Description", type: "text", rows: 3 },
+            { name: "price", title: "Price (₹)", type: "number", validation: (Rule: any) => Rule.required().min(0) },
+            { name: "isActive", title: "Active?", type: "boolean", initialValue: true },
+          ],
+          preview: {
+            select: { title: "title", price: "price", media: "image", isActive: "isActive" },
+            prepare({ title, price, media, isActive }: any) {
+              return {
+                title,
+                subtitle: `₹${price ?? 0}${isActive ? "" : " • Inactive"}`,
+                media,
+              }
+            },
+          },
+        },
+      ],
+    },
   ],
 }
-
 const orderItem = {
   name: "orderItem",
   title: "Order Item",

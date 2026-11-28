@@ -3,6 +3,7 @@ import { serverClient } from "@/lib/sanity-server";
 import { priceCart, generateOrderId } from "@/lib/checkout-pricing";
 import { validateCustomer } from "@/lib/checkout-validation";
 import { getOutsideKeralaCharge } from "@/lib/checkout-utils";
+import { resolveCustomAddons } from "@/lib/checkout-addons";
 
 export const runtime = "nodejs";
 
@@ -39,9 +40,18 @@ export async function POST(req: NextRequest) {
       offerType,
     } as Parameters<typeof priceCart>[2] & { offerType: typeof offerType });
 
+    // Custom add-ons: prices always come from Sanity, never the client
+    const addons = await resolveCustomAddons(serverClient, body.customAddonKeys);
+    if (addons.missing) {
+      return NextResponse.json(
+        { error: "An add-on in your cart is no longer available. Please review your order." },
+        { status: 400 },
+      );
+    }
+
     // Remove these two lines if the sale site should NOT charge outside Kerala
     const outsideKeralaCharge = getOutsideKeralaCharge(customerDetails.state, shippingMethod);
-    const totalAmount = priced.totalAmount + outsideKeralaCharge;
+    const totalAmount = priced.totalAmount + outsideKeralaCharge + addons.total;
     const shippingCharge = priced.shippingCharge + outsideKeralaCharge;
 
     // "WA-" prefix marks WhatsApp orders (filterable in admin, no schema change)
@@ -72,6 +82,13 @@ export async function POST(req: NextRequest) {
       shippingMethod,
       shoeCleanerAddon: !!addShoeCleaner,
       freeSocksOffer: !!freeSocksOffer,
+      customAddons: addons.items.map((a) => ({
+        _key: a._key,
+        _type: "orderAddon",
+        title: a.title,
+        price: a.price,
+      })),
+      customAddonsTotal: addons.total,
       subtotal: priced.subtotal,
       shippingCharge,
       totalAmount,
@@ -86,6 +103,8 @@ export async function POST(req: NextRequest) {
       humanOrderId: orderId,
       subtotal: priced.subtotal,
       shippingCharge,
+      customAddons: addons.items,
+      customAddonsTotal: addons.total,
       totalAmount,
     });
   } catch (e: any) {
