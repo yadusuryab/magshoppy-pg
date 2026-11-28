@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: ProductProps): Promise<Metada
     title: `MagShoppy - ${site.name}`,
     description: ogDescription,
     openGraph: {
-      title: productName,
+      title: 'MagShoppy Sneakers',
       description: ogDescription,
       // Remove heavy image processing for metadata
     },
