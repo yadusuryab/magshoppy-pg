@@ -10,3 +10,9 @@ export const site : any = {
         whatsapp:'9656160947'
     }
 }
+export type CheckoutMode = "razorpay" | "whatsapp";
+
+// Anything other than "whatsapp" falls back to the payment gateway.
+// NEXT_PUBLIC_ vars are inlined at build time, so there is zero runtime cost.
+export const checkoutMode: CheckoutMode =
+  process.env.NEXT_PUBLIC_CHECKOUT_MODE === "whatsapp" ? "whatsapp" : "razorpay";
