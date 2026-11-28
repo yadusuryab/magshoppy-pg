@@ -40,6 +40,10 @@ export async function POST(req: NextRequest) {
       offerType,
     } as Parameters<typeof priceCart>[2] & { offerType: typeof offerType });
 
+    // Debug: remove once sizes are confirmed saving
+    console.log("[whatsapp-order] lines:", JSON.stringify(lines));
+    console.log("[whatsapp-order] priced.items:", JSON.stringify(priced.items));
+
     // Custom add-ons: prices always come from Sanity, never the client
     const addons = await resolveCustomAddons(serverClient, body.customAddonKeys);
     if (addons.missing) {
@@ -54,22 +58,37 @@ export async function POST(req: NextRequest) {
     const totalAmount = priced.totalAmount + outsideKeralaCharge + addons.total;
     const shippingCharge = priced.shippingCharge + outsideKeralaCharge;
 
+    // Size never gets lost: if priceCart drops it, use what the client sent
+    const sizeFor = (it: any): string => {
+      if (it?.size) return String(it.size);
+      const match = (lines as any[]).find(
+        (l) =>
+          l?.productId === it?.productId &&
+          !!l?.isFreeItem === !!it?.isFreeItem,
+      );
+      return String(match?.size ?? match?.selectedSize ?? "");
+    };
+
     // "WA-" prefix marks WhatsApp orders (filterable in admin, no schema change)
     const orderId = `WA-${generateOrderId()}`;
     const created = await serverClient.create({
       _type: "order",
       orderId,
       offerType,
-      items: priced.items.map((it) => ({
-        _key: it.productId + it.size,
-        _type: "orderItem",
-        productId: it.productId,
-        productName: it.productName,
-        imageUrl: it.imageUrl,
-        size: it.size,
-        price: it.price,
-        isFreeItem: it.isFreeItem,
-      })),
+      items: priced.items.map((it) => {
+        const size = sizeFor(it);
+        return {
+          // includes free/paid so two identical pairs never share a key
+          _key: `${it.productId}-${size}-${it.isFreeItem ? "free" : "paid"}`,
+          _type: "orderItem",
+          productId: it.productId,
+          productName: it.productName,
+          imageUrl: it.imageUrl,
+          size,
+          price: it.price,
+          isFreeItem: it.isFreeItem,
+        };
+      }),
       customerName: customerDetails.name,
       instagramId: customerDetails.instagramId || "",
       contact1: customerDetails.contact1,
