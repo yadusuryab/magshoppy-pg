@@ -2,15 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { client } from "@/sanityClient";
 
 export async function GET(request: NextRequest) {
-  const paymentId = request.nextUrl.searchParams.get("payment_id");
+  const orderId = request.nextUrl.searchParams.get("order_id");
 
-  if (!paymentId) {
-    return NextResponse.json({ error: "Missing payment_id" }, { status: 400 });
+  if (!orderId) {
+    return NextResponse.json({ error: "Missing order_id" }, { status: 400 });
   }
 
   try {
     const order = await client.fetch(
-      `*[_type == "order" && razorpayPaymentId == $paymentId][0]{
+      `*[_type == "order" && orderId == $orderId && paymentStatus == "paid"][0]{
         orderId,
         items[]{ productName, size, price, isFreeItem, imageUrl },
         customerName,
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
         fulfillmentStatus,
         createdAt
       }`,
-      { paymentId },
+      { orderId },
     );
 
     if (!order) {

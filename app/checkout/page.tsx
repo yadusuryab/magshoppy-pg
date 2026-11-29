@@ -21,7 +21,6 @@ import { site, checkoutMode } from "@/lib/site-config";
 import { getOutsideKeralaCharge } from "@/lib/checkout-utils";
 import { client } from "@/sanity/lib/client";
 
-
 interface CartItem {
   _id: string;
   selectedSize: string;
@@ -90,7 +89,9 @@ const getProductImageUrl = (product: any): string => {
 export default function CheckoutPage() {
   const router = useRouter();
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
-  const [shippingMethod, setShippingMethod] = useState<"online" | "cod">("online");
+  const [shippingMethod, setShippingMethod] = useState<"online" | "cod">(
+    "online",
+  );
   const [addShoeCleaner, setAddShoeCleaner] = useState(false);
   const [currentStep, setCurrentStep] = useState<CheckoutStep>("payment");
   const [settings, setSettings] = useState<SiteSettings>({
@@ -145,7 +146,11 @@ export default function CheckoutPage() {
       })
       .catch(() => {
         if (!active) return;
-        setSettings({ freeSocksOffer: false, shoeCleanerAddon: false, customAddons: [] });
+        setSettings({
+          freeSocksOffer: false,
+          shoeCleanerAddon: false,
+          customAddons: [],
+        });
       })
       .finally(() => {
         if (active) setSettingsLoaded(true);
@@ -195,8 +200,14 @@ export default function CheckoutPage() {
   // ---- Pricing (display only; the server re-prices everything) ----
   const mainProduct = cartItems[0];
   const freeProduct = mainProduct?.freeProduct;
-  const pair1Extra = Math.max(0, (mainProduct?.price || BASE_PRICE) - BASE_PRICE);
-  const pair2Extra = Math.max(0, (freeProduct?.price || BASE_PRICE) - BASE_PRICE);
+  const pair1Extra = Math.max(
+    0,
+    (mainProduct?.price || BASE_PRICE) - BASE_PRICE,
+  );
+  const pair2Extra = Math.max(
+    0,
+    (freeProduct?.price || BASE_PRICE) - BASE_PRICE,
+  );
   const subtotal = BASE_PRICE + pair1Extra + pair2Extra;
   const shippingCharge = shippingMethod === "online" ? 0 : COD_CHARGE;
   const cleanerCharge =
@@ -212,12 +223,17 @@ export default function CheckoutPage() {
     ? getOutsideKeralaCharge(customerDetails.state, shippingMethod)
     : 0;
   const totalAmount =
-    subtotal + shippingCharge + cleanerCharge + customAddonsTotal + outsideKeralaCharge;
+    subtotal +
+    shippingCharge +
+    cleanerCharge +
+    customAddonsTotal +
+    outsideKeralaCharge;
 
   // ---- Validation ----
   const phoneValid = /^[6-9]\d{9}$/.test(customerDetails.contact1.trim());
   const phone2Valid =
-    !customerDetails.contact2.trim() || /^[6-9]\d{9}$/.test(customerDetails.contact2.trim());
+    !customerDetails.contact2.trim() ||
+    /^[6-9]\d{9}$/.test(customerDetails.contact2.trim());
   const pincodeValid = /^\d{6}$/.test(customerDetails.pincode.trim());
   const missingFields = REQUIRED_FIELDS.filter(
     (field) => !customerDetails[field]?.trim(),
@@ -227,8 +243,10 @@ export default function CheckoutPage() {
 
   const getFieldError = (field: string): string | undefined => {
     if (!touched[field]) return undefined;
-    const value = customerDetails[field as keyof typeof customerDetails]?.trim();
-    if (REQUIRED_FIELDS.includes(field as any) && !value) return "This field is required";
+    const value =
+      customerDetails[field as keyof typeof customerDetails]?.trim();
+    if (REQUIRED_FIELDS.includes(field as any) && !value)
+      return "This field is required";
     if (field === "contact1" && value && !phoneValid)
       return "Enter a valid 10-digit mobile number";
     if (field === "contact2" && value && !phone2Valid)
@@ -264,7 +282,8 @@ export default function CheckoutPage() {
     if (isFormValid) return true;
 
     const errors: string[] = [];
-    if (missingFields.length > 0) errors.push("Please fill all required fields.");
+    if (missingFields.length > 0)
+      errors.push("Please fill all required fields.");
     if (customerDetails.contact1.trim() && !phoneValid)
       errors.push("Enter a valid 10-digit mobile number.");
     if (!phone2Valid) errors.push("Alternative phone number is not valid.");
@@ -279,9 +298,19 @@ export default function CheckoutPage() {
   // NOTE: adjust `lines` if your priceCart expects a different shape.
   const buildRequestBody = () => {
     const lines = [
-      { productId: mainProduct._id, size: mainProduct.selectedSize, isFreeItem: false },
+      {
+        productId: mainProduct._id,
+        size: mainProduct.selectedSize,
+        isFreeItem: false,
+      },
       ...(freeProduct
-        ? [{ productId: freeProduct._id, size: freeProduct.selectedSize, isFreeItem: true }]
+        ? [
+            {
+              productId: freeProduct._id,
+              size: freeProduct.selectedSize,
+              isFreeItem: true,
+            },
+          ]
         : []),
     ];
     return {
@@ -340,7 +369,9 @@ export default function CheckoutPage() {
         ``,
         `*PAYMENT SUMMARY*`,
         `- Product Price: ₹${data.subtotal}`,
-        cleanerCharge > 0 ? `- Add-on: Shoe Cleaner (+₹${SHOE_CLEANER_PRICE})` : null,
+        cleanerCharge > 0
+          ? `- Add-on: Shoe Cleaner (+₹${SHOE_CLEANER_PRICE})`
+          : null,
         ...(data.customAddons ?? []).map(
           (a: { title: string; price: number }) =>
             `- Add-on: ${a.title} (+₹${a.price})`,
@@ -378,7 +409,9 @@ export default function CheckoutPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to create order");
       if (!window.Razorpay)
-        throw new Error("Payment window failed to load. Please refresh and try again.");
+        throw new Error(
+          "Payment window failed to load. Please refresh and try again.",
+        );
 
       const rzp = new window.Razorpay({
         key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
@@ -402,7 +435,7 @@ export default function CheckoutPage() {
             });
             if (!v.ok) throw new Error("Payment verification failed");
             localStorage.removeItem("cart");
-            router.push(`/order-success/${data.humanOrderId}`);
+            router.push(`/order-confirmed?order_id=${data.humanOrderId}`);
           } catch (err: any) {
             setIsLoading(false);
             setFormErrors([
@@ -419,7 +452,9 @@ export default function CheckoutPage() {
       rzp.open();
     } catch (e: any) {
       setIsLoading(false);
-      setFormErrors([e.message || "Failed to start payment. Please try again."]);
+      setFormErrors([
+        e.message || "Failed to start payment. Please try again.",
+      ]);
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
@@ -524,9 +559,19 @@ export default function CheckoutPage() {
               </p>
               <div className="grid grid-cols-2 gap-3">
                 {[
-                  { product: mainProduct, label: "1st Pair", accent: "ring-blue-500 ring-2" },
+                  {
+                    product: mainProduct,
+                    label: "1st Pair",
+                    accent: "ring-blue-500 ring-2",
+                  },
                   ...(freeProduct
-                    ? [{ product: freeProduct, label: "2nd Pair", accent: "ring-green-500 ring-2" }]
+                    ? [
+                        {
+                          product: freeProduct,
+                          label: "2nd Pair",
+                          accent: "ring-green-500 ring-2",
+                        },
+                      ]
                     : []),
                 ].map(({ product, label, accent }, index) => (
                   <div
@@ -543,7 +588,9 @@ export default function CheckoutPage() {
                       />
                     </div>
                     <div className="p-2.5 space-y-0.5">
-                      <p className="text-xs font-medium leading-tight line-clamp-2">Sneaker</p>
+                      <p className="text-xs font-medium leading-tight line-clamp-2">
+                        Sneaker
+                      </p>
                       <p className="text-xs text-muted-foreground">
                         Size {product.selectedSize}
                       </p>
@@ -564,7 +611,11 @@ export default function CheckoutPage() {
               <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">
                 Payment Method
               </p>
-              <div className="space-y-2.5" role="radiogroup" aria-label="Payment method">
+              <div
+                className="space-y-2.5"
+                role="radiogroup"
+                aria-label="Payment method"
+              >
                 <button
                   type="button"
                   role="radio"
@@ -588,7 +639,9 @@ export default function CheckoutPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold">Online Payment</span>
+                        <span className="text-sm font-semibold">
+                          Online Payment
+                        </span>
                         <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300">
                           Free shipping
                         </span>
@@ -623,7 +676,9 @@ export default function CheckoutPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold">Cash on Delivery</span>
+                        <span className="text-sm font-semibold">
+                          Cash on Delivery
+                        </span>
                         <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300">
                           +₹{COD_CHARGE}
                         </span>
@@ -666,9 +721,13 @@ export default function CheckoutPage() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-sm font-bold">Add Premium Shoe Cleaner</span>
+                      <span className="text-sm font-bold">
+                        Add Premium Shoe Cleaner
+                      </span>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs text-muted-foreground line-through">₹199</span>
+                        <span className="text-xs text-muted-foreground line-through">
+                          ₹199
+                        </span>
                         <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-gradient-to-r from-purple-600 to-cyan-500 text-white">
                           ₹{SHOE_CLEANER_PRICE} only
                         </span>
@@ -690,7 +749,9 @@ export default function CheckoutPage() {
                       <span
                         className={`text-xs font-semibold ${addShoeCleaner ? "text-blue-600" : "text-muted-foreground"}`}
                       >
-                        {addShoeCleaner ? "✓ Added to your order" : "Tap to add"}
+                        {addShoeCleaner
+                          ? "✓ Added to your order"
+                          : "Tap to add"}
                       </span>
                     </div>
                   </div>
@@ -774,13 +835,17 @@ export default function CheckoutPage() {
                 </div>
                 {pair1Extra > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground pl-3">↳ Pair 1 extra</span>
+                    <span className="text-muted-foreground pl-3">
+                      ↳ Pair 1 extra
+                    </span>
                     <span>+₹{pair1Extra}</span>
                   </div>
                 )}
                 {pair2Extra > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground pl-3">↳ Pair 2 extra</span>
+                    <span className="text-muted-foreground pl-3">
+                      ↳ Pair 2 extra
+                    </span>
                     <span>+₹{pair2Extra}</span>
                   </div>
                 )}
@@ -801,7 +866,9 @@ export default function CheckoutPage() {
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Shipping</span>
                   {shippingMethod === "online" ? (
-                    <span className="text-green-600 font-semibold text-xs">FREE</span>
+                    <span className="text-green-600 font-semibold text-xs">
+                      FREE
+                    </span>
                   ) : (
                     <span>₹{COD_CHARGE}</span>
                   )}
@@ -820,7 +887,10 @@ export default function CheckoutPage() {
 
             <div className="text-xs text-muted-foreground text-center">
               By continuing, you agree to our{" "}
-              <Link href="/terms" className="underline underline-offset-2 text-foreground">
+              <Link
+                href="/terms"
+                className="underline underline-offset-2 text-foreground"
+              >
                 Terms &amp; Conditions
               </Link>
             </div>
@@ -902,7 +972,9 @@ export default function CheckoutPage() {
               onClick={handleSubmit}
               disabled={isLoading}
               className={`w-full py-3.5 rounded-2xl text-white font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity ${
-                IS_WHATSAPP ? "bg-[#25D366]" : "bg-primary text-primary-foreground"
+                IS_WHATSAPP
+                  ? "bg-[#25D366]"
+                  : "bg-primary text-primary-foreground"
               }`}
             >
               {isLoading ? (

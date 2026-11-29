@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Loader2, PackageX } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -9,11 +10,17 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { fbEvent } from "@/lib/fbq";
 
+type SanityImage =
+  | string
+  | { asset?: { _ref?: string; url?: string } }
+  | null;
+
 type OrderItem = {
   productName: string;
   size: number;
   price: number;
   isFreeItem: boolean;
+  imageUrl?: SanityImage;
 };
 
 type Order = {
@@ -39,16 +46,35 @@ type Order = {
   createdAt: string;
 };
 
-// Fires Purchase exactly once for a given payment. This only ever runs from
-// inside the `/api/orders/lookup` success branch below, i.e. only when a
-// real order was found in Sanity for this payment_id — so visiting this
-// page with a made-up or reused payment_id in the URL can't trigger it.
-// The localStorage flag stops a refresh or a revisit of the same
-// confirmation link from firing it a second time.
-function firePurchaseOnce(order: Order, paymentId: string) {
+const SANITY_PROJECT_ID = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID;
+const SANITY_DATASET = process.env.NEXT_PUBLIC_SANITY_DATASET || "production";
+const PLACEHOLDER = "/placeholder-image.jpg";
+
+function resolveItemImage(img?: SanityImage): string {
+  if (!img) return PLACEHOLDER;
+  if (typeof img === "string") {
+    return img.includes("cloudinary.com")
+      ? img.replace("/upload/", "/upload/w_200,h_200,q_50,f_auto/")
+      : img;
+  }
+  if (img.asset?.url) return `${img.asset.url}?w=200&h=200&fit=crop&auto=format`;
+  const ref = img.asset?._ref;
+  if (ref && SANITY_PROJECT_ID) {
+    // image-<id>-<WxH>-<ext>  ->  <id>-<WxH>.<ext>
+    const [, id, dims, ext] = ref.split("-");
+    if (id && dims && ext) {
+      return `https://cdn.sanity.io/images/${SANITY_PROJECT_ID}/${SANITY_DATASET}/${id}-${dims}.${ext}?w=200&h=200&fit=crop&auto=format`;
+    }
+  }
+  return PLACEHOLDER;
+}
+
+// Fires Purchase once per order. Only runs after /api/orders/lookup returns
+// a real order, and localStorage stops refresh/revisit from re-firing it.
+function firePurchaseOnce(order: Order, orderId: string) {
   if (typeof window === "undefined") return;
 
-  const firedKey = `purchase_fired_${paymentId}`;
+  const firedKey = `purchase_fired_${orderId}`;
   if (localStorage.getItem(firedKey)) return;
 
   fbEvent(
@@ -61,7 +87,7 @@ function firePurchaseOnce(order: Order, paymentId: string) {
       value: order.totalAmount,
       content_name: order.shippingMethod === "cod" ? "COD Order" : "Prepaid Order",
     },
-    paymentId, // eventID — dedupes if you ever add server-side CAPI later
+    orderId, // eventID for dedupe with server-side CAPI
   );
 
   localStorage.setItem(firedKey, "1");
@@ -69,18 +95,18 @@ function firePurchaseOnce(order: Order, paymentId: string) {
 
 function OrderConfirmedContent() {
   const searchParams = useSearchParams();
-  const paymentId = searchParams.get("payment_id");
+  const orderId = searchParams.get("order_id");
 
   const [order, setOrder] = useState<Order | null>(null);
   const [status, setStatus] = useState<"loading" | "found" | "not_found" | "error">("loading");
 
   useEffect(() => {
-    if (!paymentId) {
+    if (!orderId) {
       setStatus("not_found");
       return;
     }
 
-    fetch(`/api/orders/lookup?payment_id=${encodeURIComponent(paymentId)}`)
+    fetch(`/api/orders/lookup?order_id=${encodeURIComponent(orderId)}`)
       .then(async (res) => {
         if (!res.ok) {
           setStatus(res.status === 404 ? "not_found" : "error");
@@ -89,10 +115,10 @@ function OrderConfirmedContent() {
         const data = await res.json();
         setOrder(data.order);
         setStatus("found");
-        firePurchaseOnce(data.order, paymentId);
+        firePurchaseOnce(data.order, orderId);
       })
       .catch(() => setStatus("error"));
-  }, [paymentId]);
+  }, [orderId]);
 
   if (status === "loading") {
     return (
@@ -115,14 +141,14 @@ function OrderConfirmedContent() {
             </div>
             <CardTitle>We couldn't find that order</CardTitle>
             <CardDescription>
-              {paymentId
-                ? "If your payment went through, please contact support with your payment ID."
-                : "No payment reference was provided."}
+              {orderId
+                ? "If your payment went through, please contact support with your order ID."
+                : "No order reference was provided."}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {paymentId && (
-              <p className="text-xs text-muted-foreground mb-4">Payment ID: {paymentId}</p>
+            {orderId && (
+              <p className="text-xs text-muted-foreground mb-4">Order ID: {orderId}</p>
             )}
             <Button asChild className="w-full">
               <Link href="/">Back to Home</Link>
@@ -151,13 +177,24 @@ function OrderConfirmedContent() {
           <CardDescription>Order ID: {order.orderId}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="space-y-2">
+          <div className="space-y-3">
             {order.items.map((item, i) => (
-              <div key={i} className="flex justify-between text-sm">
-                <span>
-                  {'MagShoppy'} (Size {item.size}){" "}
-                  {item.isFreeItem && <span className="text-green-600 font-medium">FREE</span>}
-                </span>
+              <div key={i} className="flex items-center gap-3 text-sm">
+                <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border bg-muted">
+                  <Image
+                    src={resolveItemImage(item.imageUrl)}
+                    alt={item.productName || "MagShoppy"}
+                    fill
+                    sizes="56px"
+                    className="object-cover"
+                  />
+                </div>
+                <div className="flex-1">
+                  <p>MagShoppy (Size {item.size})</p>
+                  {item.isFreeItem && (
+                    <span className="text-green-600 font-medium text-xs">FREE</span>
+                  )}
+                </div>
                 <span>₹{item.isFreeItem ? 0 : item.price}</span>
               </div>
             ))}
@@ -204,11 +241,6 @@ function OrderConfirmedContent() {
             </p>
             <p className="text-muted-foreground">Contact: {order.contact1}</p>
           </div>
-
-          {/* <div className="text-sm">
-            <p className="font-medium">Expected Delivery</p>
-            <p className="text-muted-foreground">{order.expectedDeliveryLabel}</p>
-          </div> */}
 
           <div className="text-xs text-muted-foreground pt-2">
             Payment ID: {order.razorpayPaymentId}
