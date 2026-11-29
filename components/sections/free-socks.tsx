@@ -1,62 +1,73 @@
 import Image from "next/image";
 
-const SPARKS = Array.from({ length: 18 }, (_, i) => ({
-  left: `${(i * 37) % 100}%`,
-  animationDelay: `${(i * 0.45) % 5}s`,
-  animationDuration: `${4 + ((i * 1.3) % 4)}s`,
-}));
+// Original ember-style background: stacked radial gradients over a plum base.
+// Plain gradients only (no blur filters), so it stays cheap to paint.
+const EMBER_BG = [
+  "radial-gradient(70% 100% at 0% 100%, rgba(249,115,22,0.55) 0%, rgba(249,115,22,0) 65%)",
+  "radial-gradient(50% 80% at 100% 0%, rgba(236,72,153,0.35) 0%, rgba(236,72,153,0) 70%)",
+  "radial-gradient(40% 60% at 60% 110%, rgba(250,204,21,0.30) 0%, rgba(250,204,21,0) 70%)",
+  "linear-gradient(135deg, #2e1065 0%, #4a0d3a 55%, #7c1d1d 100%)",
+].join(", ");
 
 export function FreeSocksPromo() {
   return (
-    <div className="group relative overflow-hidden rounded-2xl border border-[#D4AF37] bg-gradient-to-t from-red-500 via-red-600 to-orange-500 text-white shadow-[0_0_20px_rgba(212,175,55,0.35)] transition-transform duration-300 hover:scale-[1.02] motion-reduce:transition-none motion-reduce:hover:scale-100">
-      {/* glow blobs */}
-      <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-yellow-300/30 blur-2xl" />
-      <div className="pointer-events-none absolute -bottom-10 -left-10 size-32 rounded-full bg-orange-300/30 blur-2xl" />
+    <div className="mx-auto w-full md:max-w-[420px]">
+      <div
+        style={{ background: EMBER_BG }}
+        className="relative isolate overflow-hidden rounded-[28px] p-4 text-white [contain:paint]"
+      >
+        {/* Flowing lines, hand-drawn SVG */}
+        <svg
+          aria-hidden
+          viewBox="0 0 400 160"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-0 -z-10 h-full w-full"
+          fill="none"
+          stroke="white"
+          strokeWidth="1"
+        >
+          <path d="M-10 120 C 80 60, 160 160, 250 90 S 380 40, 420 70" opacity="0.14" />
+          <path d="M-10 140 C 90 90, 170 175, 260 115 S 390 70, 420 95" opacity="0.10" />
+          <path d="M-10 160 C 100 120, 180 190, 270 140 S 400 100, 420 120" opacity="0.06" />
+        </svg>
 
-      {/* rising sparks */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden motion-reduce:hidden">
-        {SPARKS.map((s, i) => (
-          <span
-            key={i}
-            style={s}
-            className="absolute bottom-[-8px] size-1 animate-star-rise rounded-full bg-yellow-100 opacity-70 shadow-[0_0_6px_rgba(255,220,120,0.9)]"
-          />
-        ))}
-      </div>
+        <div className="flex items-center gap-4">
+          {/* Arch-shaped image frame */}
+          <div className="relative shrink-0">
+            <div className="h-28 w-24 overflow-hidden rounded-t-full rounded-b-2xl bg-black/20 ring-1 ring-white/20">
+              <Image
+                src="/flame.avif"
+                alt="Flame socks"
+                width={96}
+                height={112}
+                className="h-full w-full object-cover"
+              />
+            </div>
+            {/* <span
+              aria-hidden
+              className="absolute -bottom-2 -right-2 grid size-8 place-items-center rounded-full bg-yellow-300 text-rose-700 shadow-md"
+            >
+              <svg viewBox="0 0 24 24" className="size-[18px]" fill="currentColor">
+                <path d="M12 2c.9 3.4 5 5.4 5 10a5 5 0 0 1-10 0c0-2 .9-3.2 2-4.3.2 1.3.8 2.1 1.7 2.5C10.2 7.6 10.7 4.6 12 2Z" />
+              </svg>
+            </span> */}
+          </div>
 
-      <div className="relative flex items-center gap-4 p-3">
-        <div className="relative shrink-0">
-          <Image
-            src="/promo/2-100.avif"
-            alt="Flame socks"
-            width={96}
-            height={96}
-            className="size-24 rounded-xl border-2 border-[#D4AF37] object-cover shadow-[0_0_14px_rgba(212,175,55,0.5)]"
-          />
-          <span
-            aria-hidden
-            className="absolute -left-2 -top-2 grid size-7 animate-pulse place-items-center rounded-full bg-gradient-to-br from-yellow-300 to-orange-500 shadow-lg motion-reduce:animate-none"
-          >
-            <svg viewBox="0 0 24 24" className="size-4 text-red-700" fill="currentColor">
-              <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
-            </svg>
-          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[26px] font-extrabold leading-[1.05] tracking-tight">
+               Flame socks,
+              <br />
+              <span className="text-yellow-200">Free with every purchase!</span>
+            </p>
+            <p className="mt-2 text-sm leading-snug text-white/75">
+              A free pair is added to every order.
+            </p>
+            <span className="mt-3 inline-block rounded-md border border-dashed border-white/50 px-2.5 py-1 text-xs font-semibold text-white">
+              Free gift
+            </span>
+          </div>
         </div>
-
-        <div className="min-w-0 flex-1">
-          <span className="mb-1.5 inline-block rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold text-yellow-200">
-            🎁 Free gift
-          </span>
-          <p className="text-2xl font-black leading-[1.05] tracking-tighter drop-shadow">
-            Free <span className="text-yellow-300">Flame Socks</span> on every order
-          </p>
-        </div>
       </div>
-
-      {/* bottom strip */}
-      <p className="relative bg-white/15 py-1.5 text-center text-sm font-bold tracking-tight">
-        Exclusive offer
-      </p>
     </div>
   );
 }

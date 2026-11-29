@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { memo, useEffect, useState } from "react";
-import { IconArrowUpRight } from "@tabler/icons-react";
+import { IconArrowUpRight, IconCheck } from "@tabler/icons-react";
 
 const DURATION = 12 * 3600 + 47 * 60 + 30;
 const parts = (s: number) =>
@@ -46,7 +46,7 @@ export function Hero() {
     <div className="mx-auto w-full md:max-w-[420px]">
       <Link
         href="/offer?price=1499"
-        aria-label="2 pairs for ₹1,499, 50% off. Limited time offer. Claim offer"
+        aria-label="2 pairs for ₹1,499, 50% off. 6A quality. Limited time offer. Claim offer"
         className="group relative isolate block overflow-hidden rounded-3xl bg-gradient-to-b from-neutral-900 to-neutral-950 p-5 text-white ring-1 ring-white/10 transition-shadow duration-300 [contain:paint] hover:ring-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
       >
         <div className="pointer-events-none absolute -right-16 top-10 -z-10 size-64 rounded-full bg-amber-400/25 blur-3xl" />
@@ -94,11 +94,15 @@ export function Hero() {
             Click below to claim this limited time offer. Hurry, before it ends!
           </p>
 
-          <div className="mt-8 flex items-center gap-3">
+          <div className="mt-8 flex flex-wrap items-center gap-3">
             <span className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-xs font-semibold text-amber-300">
               50% off
             </span>
             <s className="text-sm text-white/40">₹2,999</s>
+            <span className="ml-auto flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/80">
+              <IconCheck className="size-3.5 text-amber-400" />
+              6A Quality
+            </span>
           </div>
 
           <span className="mt-4 flex items-center justify-between rounded-2xl bg-amber-400 py-1.5 pl-6 pr-1.5 text-lg font-semibold text-black transition-colors group-hover:bg-amber-300 group-active:scale-[0.99]">
