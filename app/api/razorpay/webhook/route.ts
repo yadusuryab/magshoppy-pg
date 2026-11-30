@@ -13,20 +13,19 @@ export async function POST(req: NextRequest) {
     .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET!)
     .update(raw)
     .digest("hex");
-    
 
-    console.log("sig:", signature.slice(0, 8), "exp:", expected.slice(0, 8), "secretLen:", process.env.RAZORPAY_WEBHOOK_SECRET?.length);
+  const sigOk =
+    signature.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
 
-
-  if (
-    signature.length !== expected.length ||
-    !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
-  ) {
+  console.log("[webhook] hit, sigOk:", sigOk);
+  if (!sigOk) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
   const event = JSON.parse(raw);
   const payment = event?.payload?.payment?.entity;
+  console.log("[webhook] event:", event.event, "order_id:", payment?.order_id);
   if (!payment?.order_id) return NextResponse.json({ ok: true });
 
   const razorpayOrderId = payment.order_id;
@@ -43,24 +42,28 @@ export async function POST(req: NextRequest) {
         { rid: razorpayOrderId }
       );
 
-  if (!order) {
-    console.warn("[webhook] No Sanity order for", razorpayOrderId);
-    return NextResponse.json({ ok: true });
+  console.log("[webhook] found order:", order);
+  if (!order) return NextResponse.json({ ok: true });
+
+  if (event.event === "payment.captured") {
+    if (order.paymentStatus === "paid") {
+      console.log("[webhook] already paid (verify route got there first)");
+    } else {
+      await serverClient
+        .patch(order._id)
+        .set({
+          paymentStatus: "paid",
+          razorpayPaymentId,
+          paidAt: new Date().toISOString(),
+          paidVia: "webhook",
+        })
+        .commit();
+      console.log("[webhook] marked paid");
+    }
   }
 
-  if (event.event === "payment.captured" && order.paymentStatus !== "paid") {
-    await serverClient
-      .patch(order._id)
-      .set({
-        paymentStatus: "paid",
-        razorpayPaymentId,
-        paidAt: new Date().toISOString(),
-        paidVia: "webhook",
-      })
-      .commit();
-  }
-
-  if (event.event === "payment.failed") {
+  // Never let a late failure overwrite a paid order
+  if (event.event === "payment.failed" && order.paymentStatus !== "paid") {
     await serverClient
       .patch(order._id)
       .set({
@@ -69,6 +72,7 @@ export async function POST(req: NextRequest) {
         failedAt: new Date().toISOString(),
       })
       .commit();
+    console.log("[webhook] marked failed");
   }
 
   return NextResponse.json({ ok: true });
