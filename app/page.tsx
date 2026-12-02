@@ -43,9 +43,9 @@ export default async function Home() {
           )}
         </div>
         <div>
-          <div className={slot}>
+          {/* <div className={slot}>
             <OrderTrackCTA />
-          </div>
+          </div> */}
           <div className={slot}>
             <LazyReviews />
           </div>
